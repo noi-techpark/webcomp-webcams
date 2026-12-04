@@ -137,8 +137,9 @@ $map_desktop_height: 700px;
   transform-origin: 50% 100%;
   transition: transform 0.15s ease, color 0.15s ease;
 
+  // The pin color is set inline per source
   &:hover {
-    color: var(--wc-primary-dark);
+    filter: brightness(0.85);
     transform: scale(1.15);
   }
 }
@@ -180,6 +181,36 @@ $map_desktop_height: 700px;
     background-color: var(--wc-primary-dark);
     transform: scale(1.08);
   }
+}
+
+/* ---------- Legend ---------- */
+
+.map-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.92);
+  box-shadow: var(--wc-shadow);
+  color: var(--wc-text);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.map-legend__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-legend__dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border: 1px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.15);
 }
 
 /* ---------- Popup ---------- */

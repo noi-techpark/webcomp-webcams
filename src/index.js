@@ -9,7 +9,9 @@ import style__markercluster from 'leaflet.markercluster/dist/MarkerCluster.css';
 import style from './scss/main.scss';
 import style__autocomplete from './scss/autocomplete.css';
 import { fetchWebcams, fetchDistricts } from './api/api.js';
+import { SOURCES } from './api/config.js';
 import { autocomplete } from './custom/autocomplete.js'
+import { LANGUAGES, translate } from './custom/i18n.js';
 
 //delete L.Icon.Default.prototype._getIconUrl;
 
@@ -21,6 +23,14 @@ const searchPinSvg = '<svg viewBox="0 0 32 42" xmlns="http://www.w3.org/2000/svg
     '<circle cx="16" cy="15.5" r="5.5" fill="#fff"/></svg>';
 const searchIconSvg = '<svg class="search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
 
+const DEFAULT_CENTER = [46.7728692, 10.7916716];
+const DEFAULT_ZOOM = 10;
+const FALLBACK_COLOR = '#047857';
+
+function sourceColor(source) {
+    return (SOURCES.find(s => s.key === source) || {}).color || FALLBACK_COLOR;
+}
+
 function escapeHtml(value) {
     return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
@@ -29,19 +39,6 @@ class OpendatahubWebcams extends HTMLElement {
     constructor() {
         super();         
 
-        this.map_center = [46.7728692,10.7916716];
-        this.map_zoom = 10;
-
-        if(this.centermap != null)
-        {
-            var centerlatlong = this.centermap.split(',')
-            /* Map configuration */
-            this.map_center = [centerlatlong[0], centerlatlong[1]];
-        }
-        if(this.map_zoom != null)
-        {
-            this.map_zoom = this.zoommap;
-        }
         //this.map_layer = "https://cartodb-basemaps-{s}.global.ssl.fastly.net/rastertiles/voyager/{z}/{x}/{y}.png";
         this.map_layer = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";        
         this.map_attribution = '<a target="_blank" href="https://opendatahub.com">OpenDataHub.com</a> | &copy; <a target="_blank" href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>, &copy; <a target="_blank" href="https://carto.com/attribution">CARTO</a>';
@@ -64,15 +61,20 @@ class OpendatahubWebcams extends HTMLElement {
     // Static, because all OpendatahubWebcams instances have the same
     //   observed attribute names
     static get observedAttributes() {
-        return ['centermap','zoom','source'];
+        return ['language', 'source', 'centermap', 'zoommap'];
     }
 
     // Override from HTMLElement
     // Do not use setters here, because you might end up with an endless loop
     attributeChangedCallback(propName, oldValue, newValue) {
-        console.log(`Changing "${propName}" from "${oldValue}" to "${newValue}"`);
-        if (propName === "centermap" || propName === "zoommap" || propName === "source") {
-            this.render();
+        // Initial attributes are applied when the map is created
+        if (!this.map || oldValue === newValue)
+            return;
+
+        if (propName === "centermap" || propName === "zoommap") {
+            this.map.setView(this.mapCenter, this.mapZoom);
+        } else {
+            this.rebuild();
         }
     }
 
@@ -84,7 +86,7 @@ class OpendatahubWebcams extends HTMLElement {
         return this.getAttribute("centermap");
     }
     set centermap(newCentermap) {
-        this.setAttribute("centermap", newTitle)
+        this.setAttribute("centermap", newCentermap)
     }
 
     get zoommap() {
@@ -92,6 +94,38 @@ class OpendatahubWebcams extends HTMLElement {
     }
     set zoommap(newZoommap) {
         this.setAttribute("zoommap", newZoommap)
+    }
+
+    get language() {
+        const language = (this.getAttribute("language") || 'en').toLowerCase();
+        return LANGUAGES.includes(language) ? language : 'en';
+    }
+    set language(newLanguage) {
+        this.setAttribute("language", newLanguage)
+    }
+
+    // centermap is passed as "latitude,longitude"
+    get mapCenter() {
+        const [lat, lng] = (this.centermap || '').split(',').map(parseFloat);
+        return Number.isFinite(lat) && Number.isFinite(lng) ? [lat, lng] : DEFAULT_CENTER;
+    }
+
+    get mapZoom() {
+        const zoom = parseFloat(this.zoommap);
+        return Number.isFinite(zoom) ? zoom : DEFAULT_ZOOM;
+    }
+
+    t(key) {
+        return translate(this.language, key);
+    }
+
+    // Name in the selected language, LTS webcams have no Shortname
+    webcamName(webcam) {
+        const language = this.language;
+        return [language, 'en', 'de', 'it']
+            .map(lang => webcam.Detail?.[lang]?.Title || webcam.Webcamname?.[lang])
+            .concat(webcam.Shortname)
+            .find(Boolean) || this.t('noName');
     }
 
     get source() {
@@ -104,6 +138,19 @@ class OpendatahubWebcams extends HTMLElement {
     // Triggers when the element is added to the document *and*
     // becomes part of the page itself (not just a child of a detached DOM)
     connectedCallback() {
+        if (this.map)
+            return;
+
+        this.rebuild();
+    }
+
+    disconnectedCallback() {
+        this.map?.remove();
+        this.map = null;
+    }
+
+    rebuild() {
+        this.map?.remove();
         this.render();
 
         this.initializeMap();
@@ -111,13 +158,13 @@ class OpendatahubWebcams extends HTMLElement {
         this.addSearchInput();
     }
 
-    async initializeMap() {
+    initializeMap() {
         let root = this.shadowRoot;
         let mapref = root.getElementById('map');
     
         this.map = L.map(mapref, { 
           zoomControl: false 
-        }).setView(this.map_center, this.map_zoom);
+        }).setView(this.mapCenter, this.mapZoom);
     
         L.tileLayer(this.map_layer, {
           attribution: this.map_attribution
@@ -133,8 +180,15 @@ class OpendatahubWebcams extends HTMLElement {
         let searchref = root.getElementById('searchInput');
         let hiddenref = root.getElementById('searchHidden');
           
-        await this.fetchDistricts('Detail.de.Title,GpsPoints.position');    
-        const mydistricts = this.districts;
+        const titleFields = [...new Set([this.language, 'de'])].map(lang => `Detail.${lang}.Title`);
+        const map = this.map;
+        await this.fetchDistricts([...titleFields, 'GpsPoints.position'].join(','));
+        if (map !== this.map)
+            return;
+        const mydistricts = this.districts
+            .map(district => ({ ...district, title: titleFields.map(field => district[field]).find(Boolean) }))
+            .filter(district => district.title)
+            .sort((a, b) => a.title.localeCompare(b.title));
         const mymap = this.map;
 
         this.autocomplete(searchref, hiddenref, mydistricts, this.shadowRoot);
@@ -145,7 +199,7 @@ class OpendatahubWebcams extends HTMLElement {
 
         hiddenref.addEventListener("change", function(event) {
            
-                let result = mydistricts.find(o => o['Detail.de.Title'] === searchref.value);
+                let result = mydistricts.find(o => o.title === searchref.value);
 
                 //console.log(result);
 
@@ -176,22 +230,24 @@ class OpendatahubWebcams extends HTMLElement {
     }    
 
     async callApiDrawMap() {
+        const map = this.map;
         await this.fetchWebcams(this.source);
+        // The map was rebuilt (e.g. source or language changed) while loading
+        if (map !== this.map)
+            return;
         let columns_layer_array = [];
+        const visibleSources = new Set();
     
         this.webcams.map(webcam => {
               
-            if(webcam.GpsPoints.position && webcam.GpsPoints.position.Latitude.Latitude != 0 && webcam.GpsPoints.position.Longitude != 0)
+            // Webcams without position (e.g. all LTS webcams at the moment) can not be shown on the map
+            const position = webcam.GpsPoints?.position;
+            if(position && position.Latitude && position.Longitude)
             {
-                const pos = [
-                    webcam.GpsPoints.position.Latitude, 
-                    webcam.GpsPoints.position.Longitude
-                ];
-                    
-                var webcamname = webcam.Shortname;
-
-                if(webcamname == null)
-                    webcamname = "no name";
+                const pos = [position.Latitude, position.Longitude];
+                const webcamname = this.webcamName(webcam);
+                const sourcekey = webcam._Meta?.Source || webcam.Source || '';
+                visibleSources.add(sourcekey);
 
                 var imageurl = 'https://databrowser.opendatahub.com/img/noimage.png';
 
@@ -202,7 +258,7 @@ class OpendatahubWebcams extends HTMLElement {
                 const webcamhtml = '<img class="webcampreview" src="' + escapeHtml(imageurl) + '" alt="' + escapeHtml(webcamname) + '" loading="lazy">'
 
                 let icon = L.divIcon({
-                    html: '<div class="webcam-marker">' + webcamPinSvg + '</div>',
+                    html: '<div class="webcam-marker" style="color: ' + sourceColor(sourcekey) + '">' + webcamPinSvg + '</div>',
                     iconSize: L.point(32, 42),
                     iconAnchor: L.point(16, 42),
                     popupAnchor: L.point(0, -40)
@@ -234,21 +290,21 @@ class OpendatahubWebcams extends HTMLElement {
 
                 var webcamurl = '';
 
-                if(webcam.WebCamProperties.WebcamUrl)
+                if(webcam.WebCamProperties?.WebcamUrl)
                     webcamurl = webcam.WebCamProperties.WebcamUrl;
             
-                const licenseholder = escapeHtml(webcam.LicenseInfo.LicenseHolder || '-');
-                const source = escapeHtml(webcam._Meta.Source || '');
+                const licenseholder = escapeHtml(webcam.LicenseInfo?.LicenseHolder || '-');
+                const source = escapeHtml(sourcekey);
                 const badge = source != '' ? '<span class="webcampopup__badge">' + source + '</span>' : '';
                 const popupimage = webcamurl != ''
                     ? '<a class="webcampopup" href="' + escapeHtml(webcamurl) + '" target="_blank" rel="noopener">' + webcamhtml + badge + '</a>'
                     : '<div class="webcampopup">' + webcamhtml + badge + '</div>';
                 const popupcta = webcamurl != ''
-                    ? '<a class="webcampopup__cta" href="' + escapeHtml(webcamurl) + '" target="_blank" rel="noopener">Open webcam &rarr;</a>'
+                    ? '<a class="webcampopup__cta" href="' + escapeHtml(webcamurl) + '" target="_blank" rel="noopener">' + escapeHtml(this.t('openWebcam')) + ' &rarr;</a>'
                     : '';
                 const popupbody = popupimage + '<div class="webcampopuptext"><h3>' + escapeHtml(webcamname) + '</h3>' +
-                    '<dl><dt>Provider</dt><dd><a href="' + licenseholder + '" target="_blank" rel="noopener">' + licenseholder + '</a></dd>' +
-                    '<dt>Source</dt><dd>' + source + '</dd></dl>' + popupcta + '</div>';
+                    '<dl><dt>' + escapeHtml(this.t('provider')) + '</dt><dd><a href="' + licenseholder + '" target="_blank" rel="noopener">' + licenseholder + '</a></dd>' +
+                    '<dt>' + escapeHtml(this.t('source')) + '</dt><dd>' + source + '</dd></dl>' + popupcta + '</div>';
 
                 let popup = L.popup().setContent(popupbody);
             
@@ -289,6 +345,8 @@ class OpendatahubWebcams extends HTMLElement {
         /** Add the cluster group to the map */
         this.map.addLayer(this.layer_columns);
 
+        this.addLegend(visibleSources);
+
         // this.map.on('popupopen', function(e) {
         //     var px = map.project(e.target._popup._latlng); // find the pixel location on the map where the popup anchor is
         //     px.y -= e.target._popup._container.clientHeight/2; // find the height of the popup container, divide by 2, subtract from the Y axis of marker location
@@ -296,6 +354,24 @@ class OpendatahubWebcams extends HTMLElement {
         // });
       }
 
+
+    // Legend of the pin colors, only useful with more than one source on the map
+    addLegend(visibleSources) {
+        const sources = SOURCES.filter(s => visibleSources.has(s.key));
+        if (sources.length < 2)
+            return;
+
+        const legend = L.control({ position: 'bottomright' });
+        legend.onAdd = () => {
+            const div = L.DomUtil.create('div', 'map-legend');
+            div.setAttribute('aria-label', this.t('legend'));
+            div.innerHTML = sources.map(s =>
+                '<div class="map-legend__item"><span class="map-legend__dot" style="background-color: ' + s.color + '"></span>' +
+                escapeHtml(s.label) + '</div>').join('');
+            return div;
+        };
+        legend.addTo(this.map);
+    }
 
     render() {
         this.shadow.innerHTML = `
@@ -306,7 +382,7 @@ class OpendatahubWebcams extends HTMLElement {
                 ${style}
             </style>     
             <div id="webcomponents-map"> 
-                <div class="autocomplete search">${searchIconSvg}<input id="searchInput" type="text" name="searchLocation" placeholder="Search a town or area…" autocomplete="off"></div>
+                <div class="autocomplete search">${searchIconSvg}<input id="searchInput" type="text" name="searchLocation" placeholder="${escapeHtml(this.t('searchPlaceholder'))}" autocomplete="off"></div>
                 <input id="searchHidden" type="hidden">     
                 <div id="map" class="map"></div>
             </div>

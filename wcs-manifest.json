@@ -30,28 +30,23 @@
     "files": [
       "webcomp-webcams.min.js"
     ],
-    "scripts": [
-    ]
+    "scripts": []
   },
   "configuration": {
     "tagName": "webcomp-webcams",
     "options": [
       {
-        "key": "centermap",
-        "type": "text",
-        "label": "latitude and longitude: ex. 46.7728692,10.7916716",
+        "key": "language",
+        "type": "select",
+        "label": "Language of the labels and webcam names",
         "required": false,
         "options": {
-          "default": "46.7728692,10.7916716"
-        }
-      },
-      {
-        "key": "zoommap",
-        "type": "text",
-        "label": "Zoom level of the map example 10",
-        "required": false,
-        "options": {
-          "default": "10"
+          "values": [
+            "en",
+            "de",
+            "it"
+          ],
+          "default": "en"
         }
       },
       {
@@ -68,7 +63,33 @@
             "panocloud",
             "feratel",
             "a22"
+          ],
+          "default": [
+            "idm",
+            "dss",
+            "panomax",
+            "panocloud",
+            "feratel",
+            "a22"
           ]
+        }
+      },
+      {
+        "key": "centermap",
+        "type": "text",
+        "label": "latitude and longitude: ex. 46.7728692,10.7916716",
+        "required": false,
+        "options": {
+          "default": "46.7728692,10.7916716"
+        }
+      },
+      {
+        "key": "zoommap",
+        "type": "text",
+        "label": "Zoom level of the map example 10",
+        "required": false,
+        "options": {
+          "default": "10"
         }
       }
     ]

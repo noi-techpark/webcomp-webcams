@@ -15,9 +15,11 @@ This webcomponent shows all available webcams from opendatahub which are provide
 - [Webcomponent Webcams](#webcomponent-opendatahub-webcams)
   - [Usage](#usage)
     - [Attributes](#attributes)
+      - [language](#language)
+      - [source](#source)
       - [centermap](#centermap)
       - [zoommap](#zoommap)
-      - [source](#source)
+    - [Pin colors](#pin-colors)
   - [Getting started](#getting-started)
     - [Prerequisites](#prerequisites)
     - [Source code](#source-code)
@@ -44,11 +46,26 @@ This webcomponent shows all available webcams from opendatahub which are provide
 Include the webcomponent script file `dist/webcomp-webcams.min.js` in your HTML and define the web component like this:
 
 ```html
-<webcomp-webcams centermap="46.641532,11.355583" zoommap="10" source="idm,lts,panomax"></webcomp-webcams>
+<webcomp-webcams language="en" source="idm,dss,panomax,panocloud,feratel,a22" centermap="46.641532,11.355583" zoommap="10"></webcomp-webcams>
 <script src="webcomp-webcams.min.js"></script>
 ```
 
 ### Attributes
+
+#### language
+
+Language of the labels, the webcam names and the town search. Available values: "en", "de", "it"  
+Type: string  
+Default: "en"
+
+#### source
+
+Comma-separated list of webcam sources to show. Available values: "idm", "lts", "dss", "panomax", "panocloud", "feratel", "a22"  
+Type: string (multiselect in the webcomponent store)  
+Default: all sources. The webcomponent store preselects all sources except "lts".
+
+Only webcams with a GPS position are shown. The LTS webcams currently have no position in the Open Data Hub,
+so they do not appear on the map.
 
 #### centermap
 
@@ -62,11 +79,19 @@ Zoom level of the map, e.g. 10
 Type: number  
 Default: 10
 
-#### source
+### Pin colors
 
-Comma-separated list of webcam sources to show. Available values: "idm", "lts", "dss", "panomax", "panocloud", "feratel", "a22"  
-Type: string (multiselect in the webcomponent store)  
-Default: all sources
+The webcam pins are colored by source. A legend is shown on the map when more than one source is visible.
+
+| Source | Color |
+|---|---|
+| idm | `#2f6fb3` |
+| lts | `#97be0e` |
+| dss | `#e67e22` |
+| panomax | `#7b3fa0` |
+| panocloud | `#1497a8` |
+| feratel | `#c0392b` |
+| a22 | `#5b6573` |
 
 ## Getting started
 
